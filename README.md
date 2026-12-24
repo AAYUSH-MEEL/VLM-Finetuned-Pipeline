@@ -1,94 +1,203 @@
+ 
 # IngrediVision
 ### Domain-Adapted Text Detection and Ingredient Extraction from Food and Pharmaceutical Packaging
 
-A multimodal OCR and Vision-Language Model pipeline that extracts ingredient declarations from real-world product packaging images using classical image preprocessing, PaddleOCR, and a QLoRA fine-tuned InternVL3.5-1B model.
+IngrediVision is a multimodal OCR and Vision-Language Model (VLM) pipeline designed to extract ingredient declarations from real-world food and pharmaceutical packaging.
+
+The system combines classical image preprocessing, PaddleOCR-based text detection and recognition, and a domain-adapted **InternVL3.5-1B Vision-Language Model**, fine-tuned using Parameter-Efficient Fine-Tuning (PEFT) with LoRA and QLoRA-based 4-bit quantization.
+
+Unlike conventional OCR-only approaches, IngrediVision uses the visual understanding and contextual reasoning capabilities of a fine-tuned VLM, while providing OCR-generated text as supplementary information.
+
+The project covers both the development of a domain-adapted VLM and its integration into an end-to-end ingredient extraction pipeline.
 
 ---
 
 ## Table of Contents
 
-1. What This Pipeline Does
-2. Why This Problem is Challenging
-3. Complete Pipeline Flowchart
-4. Stage 1 – Image Acquisition
-5. Stage 2 – Classical Image Preprocessing
-6. Stage 3 – PaddleOCR Text Detection and Recognition
-7. Stage 4 – Fine-Tuned InternVL3.5-1B
-8. Stage 5 – Multimodal Ingredient Extraction
-9. Stage 6 – Output and JSON Export
-10. How All Stages Connect
-11. Model Architecture and Configuration
-12. Cell-by-Cell Notebook Explanation
-13. Setup Instructions
-14. Project Structure and Dataset
-15. References
+### Part I — System Overview
+1. [Introduction](#1-introduction)
+2. [Problem Statement and Challenges](#2-problem-statement-and-challenges)
+3. [Overall System Architecture](#3-overall-system-architecture)
+4. [Complete Pipeline Architecture](#4-complete-pipeline-architecture)
+
+### Part II — Image Processing and OCR
+5. [Image Acquisition](#5-image-acquisition)
+6. [Classical Image Preprocessing](#6-classical-image-preprocessing)
+7. [PaddleOCR Text Detection and Recognition](#7-paddleocr-text-detection-and-recognition)
+
+### Part III — VLM Architecture and Fine-Tuning
+8. [InternVL3.5-1B Architecture](#8-internvl35-1b-architecture)
+9. [QLoRA: 4-bit Quantization and LoRA](#9-qlora-4-bit-quantization-and-lora)
+10. [LoRA Mathematical Working and Target Modules](#10-lora-mathematical-working-and-target-modules)
+11. [Multi-Stage Fine-Tuning Strategy](#11-multi-stage-fine-tuning-strategy)
+12. [Dataset Preparation and Cleaning](#12-dataset-preparation-and-cleaning)
+13. [Multimodal Training Input and Output](#13-multimodal-training-input-and-output)
+14. [Loss Masking and Supervised Fine-Tuning](#14-loss-masking-and-supervised-fine-tuning)
+15. [PyTorch Training Workflow](#15-pytorch-training-workflow)
+16. [Training Environment and Configuration](#16-training-environment-and-configuration)
+
+### Part IV — Inference and Output
+17. [Fine-Tuned Model Loading](#17-fine-tuned-model-loading)
+18. [Multimodal Ingredient Extraction](#18-multimodal-ingredient-extraction)
+19. [Output Generation and JSON Export](#19-output-generation-and-json-export)
+20. [How All Components Work Together](#20-how-all-components-work-together)
+
+### Part V — Implementation and Documentation
+21. [Notebook Structure](#21-notebook-structure)
+22. [Installation and Execution](#22-installation-and-execution)
+23. [Repository Structure](#23-repository-structure)
+24. [Dataset and Model Availability](#24-dataset-and-model-availability)
+25. [Limitations and Future Improvements](#25-limitations-and-future-improvements)
+26. [References](#26-references)
 
 ---
 
-## 1. What This Pipeline Does
+# Part I — System Overview
 
-Product packaging contains ingredient declarations printed in small fonts, often on curved surfaces with uneven illumination, blur, low contrast, and complex backgrounds.
+## 1. Introduction
 
-IngrediVision is designed to convert these packaging images into clean ingredient text using a combination of classical computer vision, OCR, and multimodal language understanding.
+Product packaging contains important information such as ingredients, sub-ingredients, additives, preservatives, nutritional values, and manufacturer details.
 
-### Pipeline Overview
+However, extracting ingredient declarations from real-world packaging photographs is challenging because the text may be printed in very small fonts, placed on curved surfaces, affected by reflections, or surrounded by complex visual elements.
 
-1. Upload one or multiple product packaging images.
-2. Apply classical image preprocessing to improve visual quality.
-3. Detect text regions and recognize text using PaddleOCR.
-4. Load the QLoRA fine-tuned InternVL3.5-1B model.
-5. Provide the preprocessed image and OCR-generated text to the VLM.
-6. Generate the corrected ingredient declaration.
-7. Export the extracted ingredients into a consolidated JSON file.
+IngrediVision addresses this problem through a hybrid computer vision and multimodal AI architecture.
 
-The central idea is to combine the spatial text-recognition capabilities of OCR with the contextual and visual understanding of a Vision-Language Model.
+The project has two major components:
+
+**A. Domain Adaptation and Model Fine-Tuning**
+
+A pretrained InternVL3.5-1B model is adapted for ingredient extraction using multiple stages of LoRA-based fine-tuning. QLoRA-based 4-bit quantization makes the training process more memory-efficient.
+
+**B. End-to-End Ingredient Extraction**
+
+The fine-tuned VLM is integrated with classical image preprocessing and PaddleOCR. The preprocessed packaging image is supplied as the primary input, while OCR-recognized text provides additional supporting information.
+
+### Main Objectives
+
+- Extract ingredient declarations from food and pharmaceutical packaging.
+- Improve text visibility through classical image preprocessing.
+- Detect and recognize text using PaddleOCR.
+- Adapt a general-purpose VLM to the ingredient extraction domain.
+- Combine visual understanding with OCR-generated supporting text.
+- Generate clean ingredient transcriptions.
+- Export results for multiple images in a consolidated JSON file.
 
 ---
 
-## 2. Why This Problem is Challenging
+## 2. Problem Statement and Challenges
 
-Ingredient extraction from real-world packaging photographs is more complicated than conventional document OCR.
+Ingredient extraction from real-world product packaging is more complicated than conventional document OCR.
 
-### Problem 1 – Sensor Noise
+The system must identify the relevant ingredient declaration, recognize small printed characters, and distinguish ingredient information from unrelated packaging content.
 
-Camera sensors introduce unwanted noise that can interfere with character boundaries and make small text difficult to recognize.
+### 2.1 Sensor Noise
 
-### Problem 2 – Uneven Illumination
+Camera sensors can introduce unwanted noise that interferes with character boundaries and makes small text difficult to recognize.
 
-Reflections, shadows, and varying lighting conditions produce inconsistent brightness across the packaging surface.
+### 2.2 Uneven Illumination
 
-### Problem 3 – Blur and Low Contrast
+Reflections, shadows, and varying lighting conditions can produce inconsistent brightness across the packaging surface.
 
-Small ingredient declarations may contain blurred characters and weak foreground-background contrast.
+### 2.3 Blur and Low Contrast
 
-### Problem 4 – Curved Packaging Surfaces
+Ingredient declarations often contain small or blurred characters with weak foreground-background contrast.
 
-Labels wrapped around bottles and containers introduce geometric distortion. Text near the edges may appear compressed or curved.
+### 2.4 Curved Packaging Surfaces
 
-### Problem 5 – Complex Packaging Layouts
+Labels wrapped around bottles, containers, and other curved products introduce geometric distortion. Text near the edges may appear compressed or curved.
 
-Ingredient declarations may appear alongside nutritional information, product descriptions, marketing content, and manufacturer details.
+### 2.5 Complex Packaging Layouts
 
-### Problem 6 – OCR Recognition Errors
+Ingredient declarations may appear alongside nutritional information, product descriptions, marketing content, manufacturing details, and other text.
 
-OCR systems may produce:
+### 2.6 OCR Recognition Errors
+
+Conventional OCR systems can produce:
+
 - Character substitutions.
 - Incorrect word spacing.
 - Missing words.
 - Incorrect punctuation.
 - Confusion between visually similar characters.
+- Incomplete recognition of text in distorted regions.
 
-IngrediVision addresses these challenges through image enhancement, OCR-based text extraction, and context-aware multimodal correction.
+### 2.7 Contextual Interpretation
+
+Recognizing individual text regions is not always sufficient. The system must identify which recognized text belongs to the actual ingredient declaration.
+
+IngrediVision addresses these challenges by combining localized text detection and recognition with visual and contextual understanding through a fine-tuned VLM.
 
 ---
 
-<p align="center">
-  <img src="assets/IngrediVision%20Pipeline%20Architecture.png"
-       alt="IngrediVision Complete Pipeline Architecture"
-       width="100%">
-</p>
+## 3. Overall System Architecture
 
-## 4. Stage 1 – Image Acquisition
+The following diagram provides a high-level overview of the complete IngrediVision system.
+
+![IngrediVision Overall System Architecture](assets/INGREDIVISION%20OVERALL%20SYSTEM%20ARCHITECTURE.png)
+
+The architecture consists of five major operations:
+
+1. Packaging image acquisition.
+2. Classical image preprocessing.
+3. PaddleOCR text detection and recognition.
+4. Fine-tuned InternVL3.5-1B multimodal processing.
+5. Ingredient transcription and JSON export.
+
+The system follows a hybrid approach:
+
+- Classical computer vision improves image quality.
+- PaddleOCR localizes and recognizes text.
+- The fine-tuned VLM interprets the visual information and supporting OCR text.
+- The final output contains the extracted ingredient declaration.
+
+The preprocessed image is the primary information source. OCR-generated text acts as supplementary information rather than replacing the image.
+
+---
+
+## 4. Complete Pipeline Architecture
+
+This diagram illustrates the complete processing workflow, from image uploading to the final ingredient extraction result.
+
+![IngrediVision Pipeline Architecture](assets/IngrediVision%20Pipeline%20Architecture.png)
+
+The processing sequence is:
+
+```text
+Packaging Image
+      |
+      v
+Classical Image Preprocessing
+      |
+      v
+Enhanced Packaging Image
+      |
+      +-----------------------+
+      |                       |
+      v                       v
+   PaddleOCR             Fine-Tuned VLM
+      |                       ^
+      v                       |
+Recognized OCR Text ----------+
+                              |
+                              v
+                    Ingredient Extraction
+                              |
+                              v
+                    Final Ingredient Text
+                              |
+                              v
+                         JSON Export
+```
+
+The architecture combines OCR-based text recognition with multimodal image understanding.
+
+The VLM receives the preprocessed image directly and uses the recognized OCR text as additional supporting information.
+
+---
+
+# Part II — Image Processing and OCR
+
+## 5. Image Acquisition
 
 The pipeline begins with manual image uploading through the Google Colab file-upload interface.
 
@@ -98,21 +207,29 @@ The implementation uses:
 - OpenCV image loading.
 - NumPy image arrays.
 
-Multiple product images can be uploaded in a single operation.
+Multiple product packaging images can be uploaded in a single operation.
 
-Each image is stored in the `image_data` dictionary using its filename as the key.
+Each uploaded image is stored in the `image_data` dictionary using its filename as the key.
+
+Conceptually:
+
+```python
+image_data[filename] = image
+```
 
 The uploaded images are subsequently passed to the preprocessing stage.
 
+Supported input formats depend on the image-loading implementation, with JPG and PNG used for the project workflow.
+
 ---
 
-## 5. Stage 2 – Classical Image Preprocessing
+## 6. Classical Image Preprocessing
 
 Classical image preprocessing improves the visual quality of packaging photographs before OCR processing.
 
-IngrediVision applies three operations sequentially using OpenCV.
+IngrediVision uses three sequential image-processing operations implemented using OpenCV.
 
-### Step A – Bilateral Filtering
+### 6.1 Bilateral Filtering
 
 **Problem addressed:** Image noise while preserving text boundaries.
 
@@ -125,7 +242,7 @@ Unlike conventional Gaussian smoothing, it considers both:
 
 Pixels with similar intensities contribute more strongly to the filtering operation.
 
-This reduces noise while preserving important boundaries around printed characters.
+This reduces unwanted noise while preserving important boundaries around printed characters.
 
 **Implementation parameters:**
 
@@ -144,17 +261,21 @@ denoised = cv2.bilateralFilter(
 )
 ```
 
-### Step B – CLAHE (Contrast Limited Adaptive Histogram Equalization)
+### 6.2 CLAHE — Contrast Limited Adaptive Histogram Equalization
 
 **Problem addressed:** Uneven illumination and low local contrast.
 
 CLAHE improves local image contrast by dividing an image into smaller regions and applying adaptive histogram equalization.
 
-The implementation first converts the image from BGR to LAB colour space.
+The implementation converts the image from BGR to LAB colour space.
 
-The L channel represents lightness, while the A and B channels represent colour information.
+The LAB colour space contains:
 
-CLAHE is applied only to the L channel, preserving the original colour information.
+- L: Lightness.
+- A: Green-to-red colour component.
+- B: Blue-to-yellow colour component.
+
+CLAHE is applied to the L channel, helping improve brightness and contrast without directly modifying the colour channels.
 
 **Implementation parameters:**
 
@@ -173,23 +294,23 @@ clahe = cv2.createCLAHE(
 enhanced_l = clahe.apply(l)
 ```
 
-### Step C – Unsharp Masking
+### 6.3 Unsharp Masking
 
 **Problem addressed:** Blurred text and weak character edges.
 
-Unsharp masking improves image sharpness by subtracting a blurred version of the image from the enhanced original.
+Unsharp masking improves image sharpness by combining the original image with a blurred version.
 
 The implementation uses:
 
 \[
-I_{sharp}=1.8I-0.8I_{blur}
+I_{\text{sharp}}=1.8I-0.8I_{\text{blur}}
 \]
 
 Where:
 
 - \(I\) represents the enhanced image.
-- \(I_{blur}\) represents its Gaussian-blurred version.
-- \(I_{sharp}\) represents the sharpened output.
+- \(I_{\text{blur}}\) represents its Gaussian-blurred version.
+- \(I_{\text{sharp}}\) represents the sharpened output.
 
 **Implementation parameters:**
 
@@ -215,21 +336,27 @@ sharpened = cv2.addWeighted(
 )
 ```
 
-The final preprocessed images are stored in the `preprocessed_images` dictionary.
+### 6.4 Preprocessing Output
 
-### Preprocessing Output
+The final enhanced images are stored in the `preprocessed_images` dictionary.
 
-The notebook displays original and preprocessed images side by side to visualize the enhancement.
+The notebook displays the original and preprocessed images side by side to visualize the effect of the enhancement operations.
+
+The resulting image is used by both PaddleOCR and the fine-tuned VLM.
+
+**Why classical preprocessing?**
+
+Preprocessing improves the visual signal before recognition. It does not itself understand or extract ingredients. Its purpose is to make the relevant visual information more accessible to subsequent models.
 
 ---
 
-## 6. Stage 3 – PaddleOCR Text Detection and Recognition
+## 7. PaddleOCR Text Detection and Recognition
 
 After preprocessing, the images are passed to PaddleOCR for text localization and recognition.
 
-PaddleOCR provides an integrated OCR framework that identifies text regions and recognizes their corresponding textual content.
+PaddleOCR provides an integrated OCR framework that identifies text regions and converts them into readable text.
 
-### PaddleOCR Initialization
+### 7.1 PaddleOCR Initialization
 
 The implementation uses PaddleOCR 3.7.0.
 
@@ -243,25 +370,33 @@ ocr = PaddleOCR(
 )
 ```
 
-### Sub-stage A – Text Detection
+### 7.2 Text Detection — DBNet++
 
-Text detection identifies the spatial regions containing text within the image.
+Text detection identifies spatial regions containing text within an image.
 
 The detection component produces polygon coordinates representing detected text regions.
 
-These coordinates are used to visualize text locations on the preprocessed image.
+DBNet++ is a differentiable binarization-based text detection architecture designed to identify text regions, including irregular text shapes.
 
-### Sub-stage B – Text Recognition
+The detected coordinates are used to visualize text locations on the preprocessed image.
 
-The recognition component converts detected text regions into readable strings.
+### 7.3 Text Recognition — SVTR / LCNet
+
+Text recognition converts detected text regions into readable character sequences.
+
+The recognition component processes localized text and produces the corresponding textual output.
+
+The project uses PaddleOCR's integrated prediction interface. Its internal detection and recognition model configurations are managed by the installed PaddleOCR framework rather than being independently overridden in the notebook.
+
+### 7.4 OCR Result Extraction
 
 The implementation retrieves:
 
-- `rec_texts`: Recognized text.
-- `rec_scores`: Recognition confidence scores.
-- `rec_polys`: Text-region polygon coordinates.
-
-### OCR Result Storage
+| Field | Description |
+|---|---|
+| `rec_texts` | Recognized text strings |
+| `rec_scores` | Recognition confidence scores |
+| `rec_polys` | Detected text-region polygon coordinates |
 
 The recognized text and confidence scores are stored in a dictionary:
 
@@ -272,59 +407,811 @@ ocr_results[filename] = {
 }
 ```
 
-### Bounding Box Visualization
+### 7.5 Bounding Box Visualization
 
 The detected polygons are drawn over the preprocessed images using OpenCV.
 
-This helps visualize where PaddleOCR identifies text regions.
+This helps visualize the text regions identified by PaddleOCR.
 
-### Important Note
+### 7.6 Role of OCR in IngrediVision
 
-The notebook uses PaddleOCR's high-level prediction interface. Its internal detection and recognition model configurations are managed by the installed PaddleOCR framework rather than explicitly overridden in the notebook.
+PaddleOCR provides spatially localized text recognition.
+
+However, its output may contain recognition errors, incomplete words, or unrelated packaging text.
+
+Therefore, OCR is not treated as the final ingredient extraction system.
+
+Instead, its recognized text is passed to the fine-tuned VLM as supplementary information.
 
 ---
 
-## 7. Stage 4 – Fine-Tuned InternVL3.5-1B
+# Part III — VLM Architecture and Fine-Tuning
 
-The central multimodal component of IngrediVision is the fine-tuned InternVL3.5-1B Vision-Language Model.
+## 8. InternVL3.5-1B Architecture
 
-Instead of relying exclusively on OCR-generated text, the model receives the original visual information from the preprocessed packaging image along with OCR text as supporting information.
+The central multimodal component of IngrediVision is the InternVL3.5-1B Vision-Language Model.
 
-### Base Model
+The pretrained model is:
 
 `OpenGVLab/InternVL3_5-1B-HF`
 
-### Parameter-Efficient Fine-Tuning
+InternVL combines visual encoding and language modelling to process images and textual instructions together.
 
-The base model was adapted using Low-Rank Adaptation (LoRA) with QLoRA-based 4-bit model loading during fine-tuning.
+![InternVL3.5-1B Vision-Language Model Architecture](assets/InternVL3.5-1B%20VISION-LANGUAGE%20MODEL%20ARCHITECTURE.png)
 
-The adapter was trained in multiple stages using ingredient-labelled packaging examples.
+### 8.1 InternViT — Vision Encoder
 
-**Fine-tuning configuration:**
+InternViT is responsible for processing the input image and extracting visual representations.
+
+It converts the packaging image into visual features that represent information such as:
+
+- Printed characters.
+- Text appearance.
+- Visual patterns.
+- Spatial relationships.
+- Packaging layout.
+
+These visual representations are subsequently passed to the MLP projector.
+
+### 8.2 MLP Projector
+
+The MLP projector acts as a bridge between the vision encoder and the language model.
+
+The visual features generated by InternViT must be mapped into a representation space that the language model can process.
+
+The projector performs this transformation.
+
+Conceptually:
+
+```text
+Image
+  |
+  v
+InternViT
+  |
+  v
+Visual Features
+  |
+  v
+MLP Projector
+  |
+  v
+Language-Model-Compatible Visual Representations
+```
+
+### 8.3 Language Model — Qwen2
+
+The language model processes the multimodal representations and generates the required textual output.
+
+The project uses the Qwen2 tokenizer through the InternVL processor configuration.
+
+The language model interprets the visual information along with the textual instruction.
+
+### 8.4 Multimodal Fusion
+
+The visual representations and text tokens are integrated into a multimodal sequence.
+
+The language model uses both sources of information to understand the packaging image and generate the ingredient transcription.
+
+### 8.5 Processor Components
+
+The project uses:
+
+| Component | Implementation |
+|---|---|
+| Model | InternVL3.5-1B |
+| Processor | `InternVLProcessor` |
+| Tokenizer | `Qwen2Tokenizer` |
+| Image Processor | `GotOcr2ImageProcessor` |
+| Base Model ID | `OpenGVLab/InternVL3_5-1B-HF` |
+
+The processor handles image preparation, tokenization, and the construction of model-compatible multimodal inputs.
+
+---
+
+## 9. QLoRA: 4-bit Quantization and LoRA
+
+The base InternVL3.5-1B model was adapted using Parameter-Efficient Fine-Tuning with LoRA and 4-bit quantized model loading.
+
+The technique is commonly referred to as QLoRA.
+
+The objective is to adapt the pretrained model to ingredient extraction without updating every parameter of the original model.
+
+![QLoRA 4-bit Quantization and Low-Rank Adaptation](assets/QLRA%204-BIT%20QUANTIZATION%20%2B%20LOW-RANK%20ADAPTATION.png)
+
+### 9.1 Why Full Fine-Tuning Was Not Used
+
+Full fine-tuning updates all trainable model parameters.
+
+For a large multimodal model, this requires substantial GPU memory for:
+
+- Model weights.
+- Gradients.
+- Optimizer states.
+- Intermediate activations.
+
+Instead of updating the complete model, IngrediVision uses LoRA adapters to learn task-specific parameter updates.
+
+### 9.2 4-bit Quantization
+
+The pretrained base model is loaded using BitsAndBytes 4-bit quantization.
+
+The configuration includes:
 
 | Parameter | Value |
 |---|---|
-| Base Model | InternVL3.5-1B |
-| Fine-tuning Method | LoRA / QLoRA |
+| Quantization | 4-bit |
+| Quantization Type | NF4 |
+| Double Quantization | Enabled |
+| Compute Data Type | FP16 |
+| Library | BitsAndBytes |
+
+NF4 stands for NormalFloat 4-bit.
+
+It is a quantization data type designed for representing normally distributed model weights efficiently.
+
+Double quantization further reduces the memory overhead associated with quantization constants.
+
+The quantized base model weights remain frozen during adapter training.
+
+### 9.3 Low-Rank Adaptation
+
+LoRA introduces trainable low-rank matrices into selected linear layers.
+
+Instead of directly modifying the original pretrained weight matrix, LoRA learns a smaller weight update.
+
+The conceptual relationship is:
+
+\[
+W'=W+\Delta W
+\]
+
+Where:
+
+- \(W\): Original pretrained weight matrix.
+- \(\Delta W\): Learned weight update.
+- \(W'\): Adapted weight matrix.
+
+The update is represented using two smaller matrices:
+
+\[
+\Delta W=BA
+\]
+
+The original matrix remains frozen, while the low-rank matrices are trainable.
+
+### 9.4 LoRA Configuration
+
+| Parameter | Value |
+|---|---:|
 | LoRA Rank | 16 |
 | LoRA Alpha | 32 |
+| Scaling Factor | 2 |
 | Quantization | 4-bit NF4 |
 | Double Quantization | Enabled |
-| Training Framework | PyTorch, Transformers, PEFT |
+| Compute Precision | FP16 |
 
-### Multi-Stage Adapter Development
+The scaling factor is:
 
-The model development involved successive training stages:
+\[
+\frac{\alpha}{r}=\frac{32}{16}=2
+\]
 
-1. Initial adapter fine-tuning.
-2. Continued fine-tuning using additional ingredient-labelled examples.
-3. Further adapter training using the next dataset stage.
+This configuration allows the model to learn domain-specific updates using a relatively small number of trainable parameters.
 
-The final adapter is loaded on top of the original InternVL3.5-1B base model.
+---
 
-**Important:** The inference notebook does not retrain the adapter. It loads the already fine-tuned adapter for ingredient extraction.
+## 10. LoRA Mathematical Working and Target Modules
 
-### Adapter Location
+LoRA was applied to selected attention and feed-forward projection layers inside the language model.
+
+![LoRA Adapter Injection Mathematical Working and Target Modules](assets/LORA%20ADAPTER%20INJECTION%20MATHEMATICAL%20WORKING%20AND%20TARGET%20MODULES.png)
+
+### 10.1 Mathematical Representation
+
+The original pretrained weight matrix is represented as:
+
+\[
+W\in\mathbb{R}^{d\times k}
+\]
+
+LoRA learns a low-rank update:
+
+\[
+\Delta W=BA
+\]
+
+Where:
+
+\[
+A\in\mathbb{R}^{r\times k}
+\]
+
+\[
+B\in\mathbb{R}^{d\times r}
+\]
+
+The rank \(r\) is much smaller than the original matrix dimensions.
+
+The adapted transformation becomes:
+
+\[
+W'=W+\frac{\alpha}{r}BA
+\]
+
+For the project:
+
+\[
+r=16,\qquad \alpha=32
+\]
+
+Therefore:
+
+\[
+W'=W+2BA
+\]
+
+This reduces the number of trainable parameters compared with updating the complete original matrix.
+
+### 10.2 Target Modules
+
+The LoRA adapters were applied to seven selected projection modules within the language model.
+
+**Attention projection layers:**
+
+| Module | Function |
+|---|---|
+| `q_proj` | Query projection |
+| `k_proj` | Key projection |
+| `v_proj` | Value projection |
+| `o_proj` | Attention output projection |
+
+**Feed-forward projection layers:**
+
+| Module | Function |
+|---|---|
+| `gate_proj` | Feed-forward gating projection |
+| `up_proj` | Feed-forward expansion projection |
+| `down_proj` | Feed-forward projection back to hidden dimensions |
+
+The target-module pattern was:
+
+```python
+target_modules = (
+    r".*language_model.*\."
+    r"(q_proj|k_proj|v_proj|o_proj|"
+    r"gate_proj|up_proj|down_proj)"
+)
+```
+
+This configuration targets the language-model projection layers rather than applying LoRA indiscriminately to every component of the multimodal architecture.
+
+### 10.3 Trainable Parameter Statistics
+
+During the continued fine-tuning setup, the model reported:
+
+| Parameter | Value |
+|---|---:|
+| Total Model Parameters | 1,070,990,336 |
+| Trainable Parameters | 10,092,544 |
+| Trainable Percentage | 0.9424% |
+| Frozen Parameters | 1,060,897,792 |
+
+Only approximately 0.94% of the total model parameters were trainable.
+
+This demonstrates the parameter efficiency of the LoRA-based adaptation strategy.
+
+---
+
+## 11. Multi-Stage Fine-Tuning Strategy
+
+The model was developed through successive fine-tuning stages rather than training a new model from scratch at every stage.
+
+![Multi-Stage Fine-Tuning of InternVL3.5-1B](assets/MULTI-STAGE%20FINE-TUNING%20OF%20INTERNVL3.5-1B.png)
+
+The development process involved three successive dataset stages.
+
+### Stage 1 — Initial Fine-Tuning
+
+**Training examples: 188**
+
+The pretrained InternVL3.5-1B model was initially adapted to the ingredient extraction task using labelled packaging examples.
+
+The objective was to introduce task-specific behaviour for identifying and transcribing ingredient declarations.
+
+### Stage 2 — Expanded Fine-Tuning
+
+**Training examples: 453**
+
+The model was further adapted using an expanded set of ingredient-labelled packaging examples.
+
+The previously trained adapter was reused as the starting point for additional training.
+
+This allowed the model to continue learning from the larger collection rather than starting a completely separate adapter-training process.
+
+### Stage 3 — Continued Fine-Tuning
+
+**Training examples: 352**
+
+A further dataset was prepared using newly collected packaging images and corresponding JSON annotations.
+
+The dataset was audited, and examples with empty ingredient transcriptions were excluded.
+
+The existing LoRA adapter was loaded as trainable and used as the starting point for the continued-training stage.
+
+### Sequential Training Concept
+
+```text
+Pretrained InternVL3.5-1B
+          |
+          v
+Stage 1 — Initial Fine-Tuning
+          |
+          v
+Existing LoRA Adapter
+          |
+          v
+Stage 2 — Expanded Fine-Tuning
+          |
+          v
+Updated LoRA Adapter
+          |
+          v
+Stage 3 — Continued Fine-Tuning
+          |
+          v
+Further Updated LoRA Adapter
+```
+
+The later stages reuse the existing adapter parameters.
+
+**Dataset-count clarification:** The values 188, 453, and 352 represent the examples used at their respective training stages. They should not be interpreted as 993 unique images because dataset overlap is possible.
+
+---
+
+## 12. Dataset Preparation and Cleaning
+
+The additional continued-training stage used packaging images and their corresponding JSON annotations.
+
+![Dataset Preparation for Continued Fine-Tuning](assets/DATASET%20PREPARATION%20FOR%20CONTINUED%20FINE-TUNING.png)
+
+### 12.1 Image and JSON Organization
+
+The dataset was organized using matching image and JSON filenames.
+
+For example:
+
+```text
+Images_300/
+│
+├── image_001.jpg
+├── image_002.jpg
+├── image_003.jpg
+└── ...
+
+Annotations/
+│
+├── image_001.json
+├── image_002.json
+├── image_003.json
+└── ...
+```
+
+Each image was matched with its corresponding annotation using the filename.
+
+### 12.2 Dataset Audit
+
+The dataset audit produced the following results:
+
+| Dataset Check | Result |
+|---|---:|
+| Total Matched Image-JSON Pairs | 398 |
+| Missing Pairs | 0 |
+| Empty Ingredient Annotations | 46 |
+| Valid Training Examples | 352 |
+
+### 12.3 Annotation Cleaning
+
+The training preparation process checked the `ingredients_text` field in each annotation.
+
+Records with non-empty ingredient transcriptions were retained.
+
+Records with empty ingredient transcriptions were excluded from the cleaned dataset.
+
+\[
+398-46=352
+\]
+
+Therefore, the final cleaned dataset contained 352 valid training examples.
+
+### 12.4 JSONL Training Records
+
+The cleaned examples were stored in JSON Lines format.
+
+Each JSONL record contains the image reference and its corresponding ingredient transcription in the training format.
+
+The relevant dataset files were:
+
+```text
+Continued_Finetuning_397/
+│
+├── training_records.jsonl
+├── clean_training_records.jsonl
+└── dataset_pairs.csv
+```
+
+The cleaned JSONL file was used to construct the continued-training dataset.
+
+---
+
+## 13. Multimodal Training Input and Output
+
+The model was trained using a multimodal supervised instruction-following format.
+
+Each training example contains a packaging image, a textual instruction, and the corresponding ground-truth ingredient transcription.
+
+![Multimodal Training Input and Output Format](assets/MULTIMODAL%20TRAINING%20INPUT%20AND%20OUTPUT%20FORMAT.png)
+
+### 13.1 User Input
+
+The user message contains:
+
+1. The packaging image.
+2. The task instruction.
+
+The instruction used was:
+
+```text
+Transcribe the ingredients list exactly as printed on this label.
+```
+
+### 13.2 Assistant Target
+
+The assistant response contains the corresponding ingredient transcription.
+
+For example:
+
+```text
+Milk solids, Maltodextrin, Soybean oil,
+Coconut oil, Sunflower oil...
+```
+
+This is the ground-truth target used for supervised learning.
+
+### 13.3 Conceptual Conversation Format
+
+```python
+messages = [
+    {
+        "role": "user",
+        "content": [
+            {
+                "type": "image",
+                "image": image
+            },
+            {
+                "type": "text",
+                "text": prompt
+            }
+        ]
+    },
+    {
+        "role": "assistant",
+        "content": ingredient_text
+    }
+]
+```
+
+### 13.4 Processor Operations
+
+The `InternVLProcessor` prepares the multimodal conversation for the model.
+
+It handles:
+
+- Image preprocessing.
+- Visual tensor generation.
+- Text tokenization.
+- Input ID generation.
+- Attention mask generation.
+- Construction of model-compatible inputs.
+
+The image processor used by the model is `GotOcr2ImageProcessor`, while the text tokenizer is `Qwen2Tokenizer`.
+
+### 13.5 Supervised Learning
+
+The model learns the relationship between the packaging image, the instruction, and the expected ingredient transcription.
+
+During training, the generated prediction is compared with the ground-truth assistant response through the language-model loss.
+
+---
+
+## 14. Loss Masking and Supervised Fine-Tuning
+
+Loss masking is an important part of the multimodal training implementation.
+
+The objective is to calculate the language-model loss on the assistant's target transcription rather than on the user's input prompt.
+
+![Loss Masking in Multimodal Supervised Fine-Tuning](assets/LOSS%20MASKING%20IN%20MULTIMODAL%20SUPERVISED%20FINE-TUNING.png)
+
+### 14.1 Input Sequence
+
+The complete training sequence contains:
+
+- User instruction tokens.
+- Image-related multimodal input.
+- Assistant response tokens.
+
+### 14.2 Prompt Masking
+
+The labels corresponding to the user prompt are set to:
+
+```python
+-100
+```
+
+In PyTorch-based language-model training, the value `-100` is commonly used as the ignore index for cross-entropy loss.
+
+These positions are excluded from the loss calculation.
+
+### 14.3 Assistant Target Supervision
+
+The assistant's ingredient transcription tokens retain their actual token IDs as labels.
+
+These tokens contribute to the supervised language-model loss.
+
+Conceptually:
+
+```text
+Input Sequence:
+[User Prompt] [Assistant Ingredient Text]
+
+Labels:
+[-100 ... -100] [Target Token IDs]
+```
+
+### 14.4 Why Loss Masking Is Used
+
+Without prompt masking, the training objective could also include reproducing the input instruction.
+
+By masking the prompt positions, the model is trained to generate the desired assistant response.
+
+The image and user instruction remain part of the model input. Only the corresponding prompt positions are ignored during loss calculation.
+
+---
+
+## 15. PyTorch Training Workflow
+
+The continued fine-tuning process was implemented using a custom PyTorch training loop.
+
+![Continued Fine-Tuning PyTorch Training Workflow](assets/CONTINUED%20FINE-TUNING%20PYTORCH%20TRAINING%20WORKFLOW.png)
+
+The process updates the trainable LoRA adapter parameters while keeping the quantized pretrained base weights frozen.
+
+### 15.1 Model Preparation
+
+The pretrained InternVL model is loaded using 4-bit NF4 quantization.
+
+The model is prepared for k-bit training, and the existing adapter is loaded as trainable.
+
+Conceptually:
+
+```python
+base_model = prepare_model_for_kbit_training(
+    base_model
+)
+
+model = PeftModel.from_pretrained(
+    base_model,
+    ADAPTER_PATH,
+    is_trainable=True
+)
+```
+
+The `is_trainable=True` setting is important because the objective is to continue updating the existing adapter.
+
+### 15.2 DataLoader
+
+The training dataset is loaded using a PyTorch DataLoader.
+
+Configuration:
+
+| Parameter | Value |
+|---|---:|
+| Training Examples | 352 |
+| Per-Device Batch Size | 1 |
+| Total Batches | 352 |
+| Shuffle | Enabled |
+| Number of Workers | 0 |
+
+Each batch contains:
+
+- `input_ids`
+- `attention_mask`
+- `pixel_values`
+- `labels`
+
+### 15.3 Forward Pass
+
+The image and textual input are passed through the model.
+
+The model generates predictions and calculates the supervised language-model loss using the supplied labels.
+
+### 15.4 Backpropagation
+
+The calculated loss is used to compute gradients.
+
+The gradients update the trainable LoRA parameters rather than the frozen pretrained base weights.
+
+### 15.5 Gradient Accumulation
+
+The training configuration uses four gradient accumulation steps.
+
+```python
+GRAD_ACCUMULATION = 4
+```
+
+The gradients from four consecutive batches are accumulated before performing an optimizer update.
+
+With a batch size of 1:
+
+\[
+\text{Effective Batch Size}
+=
+1\times4=4
+\]
+
+For 352 examples:
+
+\[
+\text{Optimizer Steps}
+=
+\frac{352}{4}=88
+\]
+
+### 15.6 Gradient Clipping
+
+Gradient clipping limits the gradient norm to improve training stability.
+
+```python
+MAX_GRAD_NORM = 1.0
+```
+
+### 15.7 AdamW Optimizer
+
+The optimizer used is AdamW.
+
+It updates the trainable LoRA parameters using the calculated gradients.
+
+```python
+optimizer = torch.optim.AdamW(
+    trainable_parameters,
+    lr=LEARNING_RATE,
+    weight_decay=WEIGHT_DECAY
+)
+```
+
+### 15.8 Learning Rate Scheduler
+
+A linear learning-rate scheduler is used with four warm-up steps.
+
+The learning rate is adjusted according to the training progress.
+
+### 15.9 Checkpoint Saving
+
+Intermediate adapter checkpoints are saved periodically during training.
+
+The training loop saves an adapter checkpoint every 50 training batches.
+
+The final adapter is saved separately at the end of the training loop.
+
+Saving adapter checkpoints allows the learned LoRA weights to be retained without saving another complete copy of the pretrained base model.
+
+---
+
+## 16. Training Environment and Configuration
+
+The following configuration describes the 352-example continued-training stage.
+
+### 16.1 Training Configuration
+
+| Parameter | Value |
+|---|---|
+| Training Examples | 352 |
+| Epochs | 1 |
+| Learning Rate | 1e-5 |
+| Optimizer | AdamW |
+| Weight Decay | 0.01 |
+| Per-Device Batch Size | 1 |
+| Gradient Accumulation | 4 |
+| Effective Batch Size | 4 |
+| Maximum Gradient Norm | 1.0 |
+| Learning Rate Scheduler | Linear |
+| Warm-up Steps | 4 |
+| Total Optimizer Steps | 88 |
+| Gradient Checkpointing | Enabled |
+| Computation Precision | FP16 |
+
+### 16.2 Trainable Parameter Statistics
+
+| Parameter | Value |
+|---|---:|
+| Total Model Parameters | 1,070,990,336 |
+| Trainable Parameters | 10,092,544 |
+| Trainable Percentage | 0.9424% |
+
+### 16.3 Training Hardware
+
+The training environment used Google Colab with an NVIDIA Tesla T4 GPU.
+
+| Component | Version / Configuration |
+|---|---|
+| GPU | NVIDIA Tesla T4 |
+| Python | 3.13.16 |
+| PyTorch | 2.11.0+cu130 |
+| Transformers | 5.22.0 |
+| PEFT | 0.21.2 |
+| Accelerate | 1.15.0 |
+| BitsAndBytes | 0.50.2 |
+| Quantization | 4-bit NF4 |
+
+**Training status note:** These values document the configured continued-training stage. A training configuration or initialized optimizer does not by itself establish that the complete training run finished successfully. The final training completion and adapter-saving status should be updated when confirmed.
+
+---
+
+# Part IV — Inference and Output
+
+## 17. Fine-Tuned Model Loading
+
+After adapter training, the fine-tuned model is used for ingredient extraction.
+
+The inference notebook does not perform another training operation. It loads the pretrained base model and the selected saved LoRA adapter.
+
+### 17.1 Base Model
+
+```python
+BASE_MODEL = "OpenGVLab/InternVL3_5-1B-HF"
+```
+
+### 17.2 Quantization Configuration
+
+The model is loaded using BitsAndBytes 4-bit NF4 quantization.
+
+```python
+quantization_config = BitsAndBytesConfig(
+    load_in_4bit=True,
+    bnb_4bit_quant_type="nf4",
+    bnb_4bit_compute_dtype=torch.float16,
+    bnb_4bit_use_double_quant=True
+)
+```
+
+### 17.3 Base Model and Adapter Loading
+
+```python
+base_model = AutoModelForImageTextToText.from_pretrained(
+    BASE_MODEL,
+    quantization_config=quantization_config,
+    device_map="auto",
+    dtype=torch.float16
+)
+
+model = PeftModel.from_pretrained(
+    base_model,
+    ADAPTER_PATH
+)
+
+processor = AutoProcessor.from_pretrained(
+    BASE_MODEL
+)
+
+model.eval()
+```
+
+The base model supplies the pretrained multimodal architecture, while the adapter supplies the task-specific learned LoRA updates.
+
+### 17.4 Adapter Directory
+
+The previously saved adapter is stored under:
 
 ```text
 CurvedIngredientNet_Final_Model_188_453_352/
@@ -334,29 +1221,31 @@ CurvedIngredientNet_Final_Model_188_453_352/
     └── processor/tokenizer configuration files
 ```
 
-The adapter is stored in Google Drive and loaded during inference.
+The subsequent continued-training output has a separate location:
+
+```text
+Continued_Finetuning_397/
+├── checkpoints/
+└── final_adapter/
+```
+
+The inference notebook must point to the actual adapter checkpoint that has been saved and selected for inference.
 
 ---
 
-## 8. Stage 5 – Multimodal Ingredient Extraction
+## 18. Multimodal Ingredient Extraction
 
-This stage combines the visual understanding capabilities of InternVL with supporting OCR text.
+This stage combines the visual understanding capabilities of InternVL with the supporting text generated by PaddleOCR.
 
-### Why Combine OCR and a Vision-Language Model?
+### 18.1 Input 1 — Preprocessed Image
 
-OCR systems are effective at detecting and recognizing text, but their outputs may contain character-level errors and may not identify which text belongs to the actual ingredient declaration.
-
-A Vision-Language Model can interpret the visual content of the packaging and use contextual information to distinguish ingredients from unrelated text.
-
-### Input 1 – Preprocessed Image
-
-The preprocessed image is converted from an OpenCV BGR array into an RGB PIL image.
+The preprocessed OpenCV image is converted from BGR to RGB and represented as a PIL image.
 
 This image is the primary source of information for ingredient extraction.
 
-### Input 2 – OCR Supporting Text
+### 18.2 Input 2 — OCR Supporting Text
 
-The text recognized by PaddleOCR is combined into a textual sequence.
+The recognized PaddleOCR text is combined into a textual sequence.
 
 ```python
 ocr_text = "\n".join(
@@ -364,32 +1253,35 @@ ocr_text = "\n".join(
 )
 ```
 
-This text is supplied as secondary supporting information.
+This text is supplied as supplementary information.
 
-### Image and Text Priority
+### 18.3 Information Priority
 
-The extraction prompt establishes the following priority:
+The extraction process follows two information priorities:
 
-1. The image is the primary and authoritative source.
-2. OCR text is secondary supporting information.
+**Primary information:** The preprocessed packaging image.
 
-The model is instructed to inspect the image directly, locate the ingredient declaration, and use OCR text to assist recognition.
+**Secondary information:** The text recognized by PaddleOCR.
 
-### Extraction Instructions
+The VLM is instructed to inspect the image directly, identify the ingredient declaration, and use OCR text to support recognition.
+
+### 18.4 Extraction Instructions
 
 The model is instructed to:
 
-- Identify the actual ingredients section.
-- Read ingredient names directly from the image.
-- Correct OCR spelling errors using visual evidence.
+- Identify the actual ingredient section.
+- Read ingredient names from the image.
+- Use visual evidence to resolve OCR spelling errors.
 - Preserve the original ingredient order.
-- Retain sub-ingredients, quantities, and percentages.
+- Retain visible sub-ingredients, quantities, and percentages.
 - Avoid inventing unreadable ingredients.
 - Exclude nutritional information and unrelated packaging text.
 
-### Multimodal Input Processing
+### 18.5 Multimodal Conversation
 
 The image and text are combined into a multimodal conversation.
+
+Conceptually:
 
 ```python
 messages = [
@@ -411,9 +1303,9 @@ messages = [
 
 The processor converts the conversation into model-compatible inputs.
 
-### Output Generation
+### 18.6 Output Generation
 
-The model generates the ingredient declaration using deterministic decoding.
+The model generates the ingredient transcription using deterministic decoding.
 
 ```python
 output_ids = model.generate(
@@ -423,7 +1315,9 @@ output_ids = model.generate(
 )
 ```
 
-Only newly generated tokens are decoded to obtain the final ingredient text.
+With sampling disabled, the generation process does not use random sampling.
+
+Only the newly generated tokens are decoded to obtain the final ingredient text.
 
 The extracted result is stored in:
 
@@ -433,21 +1327,21 @@ ingredient_results[filename] = response
 
 ---
 
-## 9. Stage 6 – Output and JSON Export
+## 19. Output Generation and JSON Export
 
 After processing all uploaded images, IngrediVision generates the ingredient extraction results.
 
-### Ingredient Output
-
 Each image is associated with its corresponding extracted ingredient declaration.
 
-The notebook displays the output grouped by image filename.
+### 19.1 Ingredient Output
 
-### Consolidated JSON Export
+The notebook displays the extracted ingredient text grouped by image filename.
 
-All image results are combined into a single JSON structure.
+### 19.2 Consolidated JSON Export
 
-Example output format:
+All image results are combined into one JSON structure.
+
+Example:
 
 ```json
 {
@@ -465,13 +1359,13 @@ Example output format:
 }
 ```
 
-The JSON file contains:
+The JSON structure contains:
 
 - Total number of processed images.
 - Image identifiers.
 - Extracted ingredient text.
 
-### Output File
+### 19.3 Output File
 
 ```text
 CurvedIngredientNet_Results.json
@@ -479,249 +1373,264 @@ CurvedIngredientNet_Results.json
 
 The notebook automatically downloads the generated JSON file using the Google Colab file-download interface.
 
----
-
-## 10. How All Stages Connect
-
-Each stage produces information required by the subsequent stage.
-
-| Stage | Output | Consumed By |
-|---|---|---|
-| Image Acquisition | `image_data` | Preprocessing |
-| Image Preprocessing | `preprocessed_images` | PaddleOCR and VLM |
-| PaddleOCR | `ocr_results` | VLM |
-| Model Loading | Fine-tuned InternVL model | Ingredient Extraction |
-| Multimodal Extraction | `ingredient_results` | JSON Export |
-| JSON Export | Consolidated JSON | Final User Output |
-
-### Connection Between PaddleOCR and InternVL
-
-For every uploaded image, InternVL receives two inputs:
-
-**1. Visual Input**
-
-The preprocessed packaging image.
-
-**2. Textual Input**
-
-The recognized text generated by PaddleOCR.
-
-The two inputs are combined into one multimodal conversation.
-
-The image remains the primary source, while OCR text provides additional recognition support.
-
-This design combines spatial text recognition with contextual visual understanding.
+The exported JSON can be used for subsequent analysis, storage, or integration into another application.
 
 ---
 
-## 11. Model Architecture and Configuration
+## 20. How All Components Work Together
 
-### A. PaddleOCR
+The complete system connects image preprocessing, OCR, multimodal interpretation, and output generation.
 
-| Parameter | Configuration |
+| Component | Input | Output | Purpose |
+|---|---|---|---|
+| Image Acquisition | User packaging images | Image arrays | Image loading |
+| Image Preprocessing | Original images | Enhanced images | Improve visual quality |
+| PaddleOCR | Enhanced images | Recognized text and polygons | Text localization and recognition |
+| Fine-Tuned InternVL | Image and supporting OCR text | Ingredient transcription | Multimodal extraction |
+| JSON Export | Extracted ingredient results | JSON file | Consolidated output |
+
+### Why Use a Hybrid OCR–VLM Architecture?
+
+A conventional OCR pipeline focuses on detecting and recognizing individual text regions.
+
+A VLM provides additional visual and contextual understanding.
+
+The two components therefore perform complementary functions:
+
+| PaddleOCR | Fine-Tuned InternVL |
 |---|---|
-| Framework | PaddleOCR |
-| Version | 3.7.0 |
-| Language | English |
-| Processing Device | CPU |
-| Document Orientation Classification | Disabled |
-| Document Unwarping | Disabled |
-| Textline Orientation | Disabled |
-| Interface | `ocr.predict()` |
+| Detects text regions | Interprets visual content |
+| Recognizes localized text | Understands the ingredient declaration |
+| Produces OCR text | Generates ingredient transcription |
+| Provides spatial localization | Provides contextual visual interpretation |
 
-### B. InternVL3.5-1B
+The architecture uses OCR as a supporting signal while preserving the preprocessed image as the primary source.
 
-| Parameter | Configuration |
-|---|---|
-| Model ID | OpenGVLab/InternVL3_5-1B-HF |
-| Model Type | Vision-Language Model |
-| Adapter | Fine-tuned LoRA |
-| Quantization | 4-bit NF4 |
-| Compute Data Type | FP16 |
-| Device Mapping | Automatic |
-| Evaluation Mode | Enabled |
-| Maximum New Tokens | 512 |
-| Sampling | Disabled |
-
-### C. InternVL Architecture Overview
-
-InternVL is a multimodal architecture that combines visual encoding with language modelling.
-
-Its major components include:
-
-**1. Vision Encoder – InternViT**
-
-InternViT processes the input image and extracts visual representations.
-
-These representations encode information such as text appearance, spatial relationships, and packaging details.
-
-**2. MLP Projector**
-
-The MLP projector maps visual representations into the embedding space used by the language model.
-
-It acts as a bridge between the vision encoder and language model.
-
-**3. Language Model**
-
-The language model processes textual and visual representations together to generate context-aware responses.
-
-**4. Multimodal Fusion**
-
-Visual tokens and text tokens are integrated into a shared sequence.
-
-The language model uses this information to interpret the image and generate the ingredient declaration.
-
-### D. Software Environment
-
-The notebook installs the following dependencies:
-
-| Component | Version |
-|---|---|
-| PaddlePaddle | 3.2.0 |
-| PaddleOCR | 3.7.0 |
-| Transformers | 5.22.0 |
-| PEFT | 0.21.2 |
-| Accelerate | 1.15.0 |
-| BitsAndBytes | 0.50.2 |
-| PyTorch | 2.11.0+cu130 (training environment) |
-| OpenCV | opencv-python-headless |
-| NumPy | numpy |
-
-### E. Hardware Environment
-
-The model was developed and used in Google Colab with an NVIDIA T4 GPU environment.
-
-The notebook uses CPU-based PaddleOCR inference and GPU-based VLM inference.
+This hybrid approach is particularly relevant to packaging images containing small text, curved labels, and complex layouts.
 
 ---
 
-## 12. Cell-by-Cell Notebook Explanation
+# Part V — Implementation and Documentation
 
-The inference notebook is organized into 13 cells.
+## 21. Notebook Structure
+
+The inference notebook is organized into 13 main cells.
 
 | Cell | Main Operation | Description |
 |---|---|---|
 | 1 | Dependency Installation | Installs image processing, OCR, PyTorch, Transformers, PEFT and quantization libraries. |
-| 2 | Google Drive Mount | Mounts Google Drive to access the fine-tuned adapter. |
+| 2 | Google Drive Mount | Mounts Google Drive to access the saved adapter. |
 | 3 | Image Upload | Uploads multiple packaging images and loads them using OpenCV. |
 | 4 | Image Preprocessing | Applies Bilateral Filtering, CLAHE and Unsharp Masking. |
 | 5 | Preprocessing Visualization | Displays original and enhanced images side by side. |
-| 6 | PaddleOCR Initialization | Initializes PaddleOCR 3.7.0 using CPU processing. |
-| 7 | OCR Extraction | Detects and recognizes text from all preprocessed images. |
-| 8 | Bounding Box Visualization | Draws detected text polygons on the preprocessed images. |
+| 6 | PaddleOCR Initialization | Initializes PaddleOCR using CPU processing. |
+| 7 | OCR Extraction | Detects and recognizes text from the preprocessed images. |
+| 8 | Bounding Box Visualization | Draws detected text polygons on the images. |
 | 9 | OCR Result Display | Displays the recognized text for each image. |
-| 10 | Fine-Tuned VLM Loading | Loads the InternVL3.5-1B base model and existing LoRA adapter using 4-bit NF4 quantization. |
-| 11 | Ingredient Extraction | Supplies image and OCR text to InternVL and generates ingredient declarations. |
-| 12 | Extraction Display | Displays extracted ingredient text for each image. |
-| 13 | JSON Export | Combines all image results into one JSON file and downloads it. |
+| 10 | Fine-Tuned VLM Loading | Loads InternVL3.5-1B and the selected LoRA adapter. |
+| 11 | Ingredient Extraction | Supplies the image and OCR text to InternVL. |
+| 12 | Extraction Display | Displays the extracted ingredient text. |
+| 13 | JSON Export | Combines the results into one JSON file and downloads it. |
+
+The fine-tuning process was developed separately from the inference notebook.
+
+The training workflow includes dataset preparation, model loading, LoRA adapter continuation, supervised training, checkpoint saving, and final adapter saving.
 
 ---
 
-## 13. Setup Instructions
+## 22. Installation and Execution
 
 ### Requirements
 
 - Google account.
 - Google Colab access.
-- GPU runtime for InternVL inference.
+- GPU runtime for VLM inference.
 - Google Drive containing the fine-tuned adapter.
-- Product packaging images in JPG or PNG format.
+- Food or pharmaceutical packaging images.
+- Access to the pretrained InternVL model repository.
 
-### Step 1 – Open the Notebook
+### Step 1 — Open the Notebook
 
 Open `IngrediVision.ipynb` in Google Colab.
 
-### Step 2 – Configure Runtime
+### Step 2 — Configure Runtime
 
 Navigate to:
 
-Runtime → Change runtime type → Hardware accelerator → T4 GPU → Save.
+```text
+Runtime → Change runtime type
+→ Hardware accelerator → T4 GPU → Save
+```
 
-### Step 3 – Mount Google Drive
+### Step 3 — Mount Google Drive
 
 Run the Google Drive mounting cell and authorize access.
 
-The notebook expects the fine-tuned adapter at:
+### Step 4 — Configure Adapter Path
 
-```text
-/content/drive/MyDrive/OCR_Project/
-CurvedIngredientNet_Final_Model_188_453_352/
-final_adapter/
+Set the adapter directory to the location of the saved LoRA adapter.
+
+For example:
+
+```python
+ADAPTER_PATH = (
+    "/content/drive/MyDrive/OCR_Project/"
+    "CurvedIngredientNet_Final_Model_188_453_352/"
+    "final_adapter"
+)
 ```
 
-Update `PROJECT_DIR` or `ADAPTER_PATH` if your adapter is stored elsewhere.
+Update the path if you are using a different saved adapter.
 
-### Step 4 – Execute Dependency Installation
+### Step 5 — Install Dependencies
 
-Run the first notebook cell to install the required packages.
+Run the dependency installation cell.
 
-### Step 5 – Upload Packaging Images
+### Step 6 — Upload Packaging Images
 
-Run the image-upload cell and select one or more packaging images.
+Run the image-upload cell and select one or more packaging photographs.
 
-### Step 6 – Execute the Pipeline
+### Step 7 — Execute the Pipeline
 
-Run the remaining cells sequentially.
+Run the notebook cells sequentially.
 
-The pipeline will perform preprocessing, OCR extraction, VLM loading, ingredient extraction, and JSON generation.
+The pipeline performs:
 
-### Step 7 – Download Results
+1. Image preprocessing.
+2. OCR text detection and recognition.
+3. Fine-tuned VLM loading.
+4. Multimodal ingredient extraction.
+5. Result visualization.
+6. JSON generation.
 
-The final cell automatically downloads:
+### Step 8 — Download Results
 
-`CurvedIngredientNet_Results.json`
+The final cell downloads:
 
-The JSON file contains the extracted ingredient declarations for all uploaded images.
+```text
+CurvedIngredientNet_Results.json
+```
+
+The file contains the extracted ingredient declarations for all processed images.
 
 ---
 
-## 14. Project Structure and Dataset
+## 23. Repository Structure
 
-### Repository Structure
+The recommended GitHub repository structure is:
 
 ```text
-IngrediVision/
+VLM-Finetuned-Pipeline/
 │
 ├── README.md
 │
-└── IngrediVision.ipynb
+├── IngrediVision.ipynb
+│
+└── assets/
+    │
+    ├── IngrediVision Pipeline Architecture.png
+    ├── INGREDIVISION OVERALL SYSTEM ARCHITECTURE.png
+    ├── InternVL3.5-1B VISION-LANGUAGE MODEL ARCHITECTURE.png
+    ├── QLRA 4-BIT QUANTIZATION + LOW-RANK ADAPTATION.png
+    ├── LORA ADAPTER INJECTION MATHEMATICAL WORKING AND TARGET MODULES.png
+    ├── MULTI-STAGE FINE-TUNING OF INTERNVL3.5-1B.png
+    ├── DATASET PREPARATION FOR CONTINUED FINE-TUNING.png
+    ├── MULTIMODAL TRAINING INPUT AND OUTPUT FORMAT.png
+    ├── LOSS MASKING IN MULTIMODAL SUPERVISED FINE-TUNING.png
+    └── CONTINUED FINE-TUNING PYTORCH TRAINING WORKFLOW.png
 ```
 
-### Dataset Availability
+The image paths in this README assume these filenames and the `.png` extension.
 
-The ingredient-labelled packaging dataset used for model fine-tuning is maintained separately and is not included in this repository.
+---
 
-The inference notebook accepts user-provided packaging images.
+## 24. Dataset and Model Availability
 
-### Dataset Characteristics
+### 24.1 Dataset Availability
 
-The training data consists of product packaging images with corresponding ingredient transcription text.
+The ingredient-labelled packaging dataset used for fine-tuning is maintained separately and is not included in this repository.
 
-The examples are used to adapt the Vision-Language Model to ingredient extraction from real-world packaging.
+The training data consists of product packaging images with their corresponding ingredient transcription annotations.
 
-### Model Checkpoint Availability
+The continued-training dataset was audited using matching image and JSON filenames.
 
-The fine-tuned LoRA adapter is stored separately in Google Drive.
+### 24.2 Model Availability
 
-The repository does not include the complete base model weights or fine-tuned adapter weights.
+The pretrained base model is available from Hugging Face:
 
-Users must obtain the required adapter and configure its path before executing the VLM inference stage.
+[OpenGVLab/InternVL3_5-1B-HF](https://huggingface.co/OpenGVLab/InternVL3_5-1B-HF)
 
-### Files Excluded from GitHub
+The LoRA adapter is stored separately in Google Drive.
 
-The following should remain outside the public repository:
+The repository does not include the complete pretrained model weights or the adapter weights unless they are separately published.
+
+Users must obtain the required adapter and configure its path before running the VLM inference stage.
+
+### 24.3 Files Excluded from GitHub
+
+The following files should remain outside the public repository unless explicitly intended for release:
 
 - Raw training images.
 - Annotation JSON files.
 - Private datasets.
 - Full model checkpoints.
 - LoRA adapter weights unless separately hosted.
-- Google Drive credentials and authentication tokens.
+- Google Drive credentials.
+- Authentication tokens.
 - Temporary processing files.
 
 ---
 
-## 15. References
+## 25. Limitations and Future Improvements
+
+Although IngrediVision combines OCR and multimodal visual understanding, several areas can be improved.
+
+### 25.1 Curved and Distorted Text
+
+Strongly curved or perspective-distorted labels can still affect both OCR recognition and VLM interpretation.
+
+Potential improvement: perspective correction and geometric text rectification.
+
+### 25.2 Low-Resolution Images
+
+Very small or blurred ingredient declarations may contain insufficient visual information.
+
+Potential improvement: super-resolution and adaptive image enhancement.
+
+### 25.3 OCR Recognition Errors
+
+PaddleOCR may still produce incorrect or incomplete text.
+
+Potential improvement: confidence-aware OCR filtering and improved localized text recognition.
+
+### 25.4 Multimodal Hallucination
+
+A VLM may occasionally infer or generate text that is not clearly present in the image.
+
+Potential improvement: stricter output constraints, evidence-based verification, and region-level consistency checks.
+
+### 25.5 Ingredient Structure
+
+The current extraction workflow focuses on producing ingredient text.
+
+Potential improvement: structured extraction into individual ingredients, sub-ingredients, quantities, percentages, and additive categories.
+
+### 25.6 Evaluation
+
+Future evaluation can include:
+
+- Character Error Rate (CER).
+- Word Error Rate (WER).
+- Precision.
+- Recall.
+- F1-score.
+- Exact transcription accuracy.
+
+These metrics can be used to compare OCR-only extraction with the hybrid OCR–VLM pipeline.
+
+---
+
+## 26. References
 
 1. **PaddleOCR:** https://github.com/PaddlePaddle/PaddleOCR
 2. **PaddlePaddle:** https://github.com/PaddlePaddle/Paddle
@@ -731,17 +1640,21 @@ The following should remain outside the public repository:
 6. **PEFT:** https://github.com/huggingface/peft
 7. **BitsAndBytes:** https://github.com/bitsandbytes-foundation/bitsandbytes
 8. **OpenCV:** https://github.com/opencv/opencv
-9. **LoRA Paper:** https://arxiv.org/abs/2106.09685
-10. **QLoRA Paper:** https://arxiv.org/abs/2305.14314
+9. **LoRA Paper — Low-Rank Adaptation of Large Language Models:** https://arxiv.org/abs/2106.09685
+10. **QLoRA Paper — Efficient Finetuning of Quantized LLMs:** https://arxiv.org/abs/2305.14314
 
 ---
 
-## About
+## About the Project
 
-**IngrediVision** is a multimodal ingredient extraction project that combines classical image processing, OCR-based text localization, and parameter-efficient fine-tuned Vision-Language Models.
+**IngrediVision** is a domain-adapted multimodal ingredient extraction system that combines classical image processing, localized OCR, and parameter-efficient fine-tuning of a Vision-Language Model.
+
+The project explores the integration of deterministic text detection and recognition with context-aware multimodal understanding to extract ingredient declarations from challenging real-world packaging images.
 
 **Author:** Aayush Meel
 
-B.Tech – Electronics and Communication Engineering  
+B.Tech — Electronics and Communication Engineering  
 Central University of Karnataka
 
+**GitHub Repository:**  
+https://github.com/AAYUSH-MEEL/VLM-Finetuned-Pipeline
