@@ -87,9 +87,7 @@ IngrediVision addresses these challenges through image enhancement, OCR-based te
 The following diagram illustrates the complete architecture of IngrediVision, from packaging image acquisition to final ingredient extraction.
 
 <p align="center">
-  <img src="assets/pipeline_flowchart.png"
-       alt="IngrediVision Complete Pipeline Architecture"
-       width="100%">
+  The complete architecture is described stage by stage below.
 </p>
 
 ## 4. Stage 1 – Image Acquisition
@@ -688,10 +686,7 @@ IngrediVision/
 │
 ├── README.md
 │
-├── IngrediVision.ipynb
-│
-└── assets/
-    └── pipeline_flowchart.png
+└── IngrediVision.ipynb
 ```
 
 ### Dataset Availability
