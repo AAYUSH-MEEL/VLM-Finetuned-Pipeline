@@ -84,64 +84,13 @@ IngrediVision addresses these challenges through image enhancement, OCR-based te
 
 ## 3. Complete Pipeline Flowchart
 
-```text
-          INPUT PACKAGING IMAGES
-                    |
-                    v
-           IMAGE ACQUISITION
-                    |
-                    v
-          CLASSICAL PREPROCESSING
-                    |
-          +---------+---------+
-          |         |         |
-          v         v         v
-       Bilateral   CLAHE   Unsharp
-       Denoising           Masking
-          |         |         |
-          +---------+---------+
-                    |
-                    v
-             PREPROCESSED IMAGE
-                    |
-                    v
-                PADDLEOCR
-                    |
-          +---------+---------+
-          |                   |
-          v                   v
-     TEXT DETECTION      TEXT RECOGNITION
-          |                   |
-          +---------+---------+
-                    |
-                    v
-              OCR TEXT OUTPUT
-                    |
-                    v
-        FINE-TUNED INTERNVL3.5-1B
-                    |
-          +---------+---------+
-          |                   |
-          v                   v
-      IMAGE INPUT         OCR TEXT
-       (PRIMARY)         (SECONDARY)
-          |                   |
-          +---------+---------+
-                    |
-                    v
-          MULTIMODAL REASONING
-                    |
-                    v
-          INGREDIENT EXTRACTION
-                    |
-                    v
-             JSON GENERATION
-                    |
-                    v
-             FINAL OUTPUT
-```
+The following diagram illustrates the complete architecture of IngrediVision, from packaging image acquisition to final ingredient extraction.
 
----
+<p align="center">
+  <img src="assets/pipeline_flowchart.png"
+       alt="IngrediVision Complete Pipeline Architecture"
+       width="100%">
+</p>
 
 ## 4. Stage 1 – Image Acquisition
 
