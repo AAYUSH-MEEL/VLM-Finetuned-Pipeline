@@ -82,12 +82,8 @@ IngrediVision addresses these challenges through image enhancement, OCR-based te
 
 ---
 
-## 3. Complete Pipeline Flowchart
-
-The following diagram illustrates the complete architecture of IngrediVision, from packaging image acquisition to final ingredient extraction.
-
 <p align="center">
-  <img src="assets/pipeline_flowchart.png"
+  <img src="assets/IngrediVision%20Pipeline%20Architecture.png"
        alt="IngrediVision Complete Pipeline Architecture"
        width="100%">
 </p>
